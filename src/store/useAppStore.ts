@@ -58,6 +58,34 @@ interface LoanDraft {
   termDays: 3 | 7 | 14;
 }
 
+const COLLECT_MIN_INTERVAL_MS = 4000; // Server collect_cafe_revenue rate limit is 2.2s
+const PULSE_MIN_INTERVAL_MS = 1500;
+const COLLECT_LOCK_STORAGE_KEY = 'nyxlabs-cafe-last-collect-ms';
+
+let pulseMarketInFlight = false;
+let lastPulseMarketAtMs = 0;
+let autoTickInFlight = false;
+let lastCollectAttemptAtMs = 0;
+
+function readSharedLastCollectMs(branchId: string): number {
+  try {
+    const raw = window.localStorage.getItem(`${COLLECT_LOCK_STORAGE_KEY}:${branchId}`);
+    const parsed = raw ? Number(raw) : 0;
+    return Number.isFinite(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeSharedLastCollectMs(branchId: string, nowMs: number): void {
+  lastCollectAttemptAtMs = nowMs;
+  try {
+    window.localStorage.setItem(`${COLLECT_LOCK_STORAGE_KEY}:${branchId}`, String(nowMs));
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 function buildClockConfig(
   payload: ServerClockPayload | undefined,
   prev: ClockConfigState,
@@ -403,6 +431,12 @@ export const useAppStore = create<AppStoreState>()(
 
       pulseMarket: async () => {
         if (!supabase) return;
+        const nowMs = Date.now();
+        if (pulseMarketInFlight || nowMs - lastPulseMarketAtMs < PULSE_MIN_INTERVAL_MS) {
+          return;
+        }
+        pulseMarketInFlight = true;
+        lastPulseMarketAtMs = nowMs;
         try {
           const { data, error } = await supabase.rpc('pulse_market');
           if (error || !data) return;
@@ -426,6 +460,8 @@ export const useAppStore = create<AppStoreState>()(
           }
         } catch {
           // Sessiz arka plan yenilemesi
+        } finally {
+          pulseMarketInFlight = false;
         }
       },
 
@@ -434,10 +470,26 @@ export const useAppStore = create<AppStoreState>()(
         const state = get().playerState;
         const branch = state?.branches[0];
         if (!state || !branch || get().busyAction) return;
+        if (autoTickInFlight && !triggerEodForDay) return;
 
+        autoTickInFlight = true;
         try {
-          const elapsedMs = Date.now() - Date.parse(branch.last_collected_at);
-          if (elapsedMs >= 3000) {
+          const nowMs = Date.now();
+          const serverNowMs = nowMs + get().clockConfig.serverOffsetMs;
+          const lastCollectedMs = Date.parse(branch.last_collected_at);
+          const serverElapsedMs = Number.isFinite(lastCollectedMs)
+            ? serverNowMs - lastCollectedMs
+            : COLLECT_MIN_INTERVAL_MS;
+          const sharedLastAttemptMs = Math.max(
+            lastCollectAttemptAtMs,
+            readSharedLastCollectMs(branch.id),
+          );
+          const canCollect =
+            serverElapsedMs >= COLLECT_MIN_INTERVAL_MS &&
+            nowMs - sharedLastAttemptMs >= COLLECT_MIN_INTERVAL_MS;
+
+          if (canCollect) {
+            writeSharedLastCollectMs(branch.id, nowMs);
             const tickRes = await supabase.rpc('collect_cafe_revenue', {
               p_branch_id: branch.id,
             });
@@ -488,6 +540,8 @@ export const useAppStore = create<AppStoreState>()(
           }
         } catch {
           // Arka plan akışı sessiz çalışır
+        } finally {
+          autoTickInFlight = false;
         }
       },
 
@@ -661,6 +715,7 @@ export const useAppStore = create<AppStoreState>()(
           return;
         }
         set({ busyAction: 'collect', lastError: null });
+        writeSharedLastCollectMs(branchId, Date.now());
         try {
           const { data, error } = await supabase.rpc('collect_cafe_revenue', {
             p_branch_id: branchId,

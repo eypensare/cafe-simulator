@@ -47,16 +47,19 @@ export function App() {
 
     // 1) Canlı Borsa Nabzı: 114 sn'lik parçalı güne ve 7/24 emtiaya yetişmesi için 4 sn'de bir
     const marketTimer = window.setInterval(() => {
+      if (document.hidden) return;
       void pulseMarket();
     }, 4000);
 
-    // 2) Canlı Kafe Müşteri Akışı: her 6 saniyede bir (gündüz 1 oyun saati, gece 2 oyun saati)
+    // 2) Canlı Kafe Müşteri Akışı: her 6 saniyede bir (collect_cafe_revenue 2.2s limitinin güvenli üzerinde)
     const cafeTimer = window.setInterval(() => {
+      if (document.hidden) return;
       void autoTickCafe();
     }, 6000);
 
     // 3) Gün Sonu Raporu (22:00 = 108. sn / Gün Değişimi = 114. sn) İzleyicisi
     const eodWatcher = window.setInterval(() => {
+      if (document.hidden) return;
       const store = useAppStore.getState();
       if (!store.hasSession || !store.playerState?.branches[0]) return;
       const clk = computeClientGameClock(store.clockConfig);
