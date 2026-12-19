@@ -92,7 +92,7 @@ export function App() {
   }, [autoTickCafe, bootstrapFromServer, pulseMarket]);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <Routes>
         <Route path="/auth-callback" element={<AuthCallbackPage />} />
         <Route path="*" element={<AdaptiveShell />} />
