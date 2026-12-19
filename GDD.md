@@ -5,7 +5,7 @@
 |---|---|
 | Doküman sürümü | v0.4 (Parçalı Gündüz/Gece Saati, 7/24 Hammadde Tedariki, Adaptif Sidebar) |
 | Tarih | 2026-12-19 |
-| Odak | Faz 1 Çekirdek MVP + `001_init.sql` (Faz 2–4 yol haritası olarak park edilmiştir) |
+| Odak | Faz 1 Çekirdek MVP + `001_init.sql` (Faz 2–4 yol haritası olarak park edilmiştir.) |
 | Tasarım dili | `.agents/skills/nyxlabs-cafe-ui/SKILL.md` (`@nyxlabs-cafe-ui`) |
 | Supabase projesi | `Cafe Simulator` (`nyxlabs` organizasyonu altında) |
 
